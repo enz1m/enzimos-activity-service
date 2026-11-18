@@ -1,0 +1,29 @@
+[Unit]
+Description=enzimOS per-user background work status broker
+# Login sessions only: the greeter and other system accounts have no home or state.
+ConditionUser=!@system
+StartLimitIntervalSec=30
+StartLimitBurst=3
+
+[Service]
+Type=simple
+WorkingDirectory=/
+# The legacy listener preserves publishers that have not migrated socket paths.
+ExecStart=/usr/bin/enzimos-activityd --socket %t/enzui-activity/service.sock --legacy-socket %t/enzimos-activity/service.sock
+RuntimeDirectory=enzui-activity enzimos-activity
+RuntimeDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictAddressFamilies=AF_UNIX
+LimitCORE=0
+LimitNOFILE=160
+TasksMax=8
+MemoryMax=32M
+
+[Install]
+WantedBy=default.target
