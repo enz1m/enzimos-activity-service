@@ -91,6 +91,18 @@ class ServiceTests(unittest.TestCase):
         duplicate=subprocess.run([str(BIN),'--socket',str(self.path)],capture_output=True,timeout=3)
         self.assertNotEqual(duplicate.returncode,0)
         self.assertIn(b'already running',duplicate.stderr)
+        with tempfile.TemporaryDirectory(prefix='enzimos-other-broker-') as other:
+            address = Path(other) / 'service.sock'
+            with socket.socket(socket.AF_UNIX) as owner:
+                owner.bind(str(address))
+                owner.listen()
+                before = address.stat().st_ino
+                refused = subprocess.run([str(BIN), '--socket', str(address)],
+                                         capture_output=True, timeout=3)
+                self.assertNotEqual(refused.returncode, 0)
+                self.assertEqual(address.stat().st_ino, before)
+                self.assertIn(b'socket is already in use', refused.stderr)
+
         p=self.client(); p.upsert(); old=self.client('subscribe').initial
         self.process.kill(); self.process.communicate(timeout=3)
         self.assertTrue(self.path.exists())

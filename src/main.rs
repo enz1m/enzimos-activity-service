@@ -202,7 +202,7 @@ impl Drop for SocketGuard {
         }
     }
 }
-fn bind(path: &Path, uid: u32) -> io::Result<(UnixListener, SocketGuard)> {
+async fn bind(path: &Path, uid: u32) -> io::Result<(UnixListener, SocketGuard)> {
     let parent = path
         .parent()
         .ok_or_else(|| io::Error::other("missing socket directory"))?;
@@ -232,6 +232,20 @@ fn bind(path: &Path, uid: u32) -> io::Result<(UnixListener, SocketGuard)> {
     if let Ok(m) = fs::symlink_metadata(path) {
         if !m.file_type().is_socket() || m.uid() != uid {
             return Err(io::Error::other("refusing to replace foreign socket path"));
+        }
+        let probe = timeout(Duration::from_millis(250), UnixStream::connect(path)).await;
+        if !matches!(probe, Ok(Err(error)) if error.kind() == io::ErrorKind::ConnectionRefused) {
+            return Err(io::Error::new(
+                io::ErrorKind::AddrInUse,
+                "socket is already in use",
+            ));
+        }
+        let current = fs::symlink_metadata(path)?;
+        if (current.dev(), current.ino()) != (m.dev(), m.ino()) {
+            return Err(io::Error::new(
+                io::ErrorKind::AddrInUse,
+                "socket was replaced",
+            ));
         }
         fs::remove_file(path)?;
     }
@@ -321,9 +335,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     let uid = uid()?;
-    let (listener, _guard) = bind(&sockets.primary, uid)?;
+    let (listener, _guard) = bind(&sockets.primary, uid).await?;
     let legacy = match &sockets.legacy {
-        Some(path) => Some(bind(path, uid)?),
+        Some(path) => Some(bind(path, uid).await?),
         None => None,
     };
     let generation = format!(
