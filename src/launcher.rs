@@ -287,7 +287,6 @@ pub(crate) async fn run(shared: Arc<Shared>) {
                         let Some(id) = desktop_id(&uri) else { continue };
                         let key = (sender.clone(), id.clone());
                         if !entries.contains_key(&key) {
-                            // One sender cannot take over the broker's job budget.
                             if entries.keys().filter(|(s, _)| *s == sender).count() >= PER_SENDER {
                                 continue;
                             }

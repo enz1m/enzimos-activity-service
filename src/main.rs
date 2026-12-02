@@ -261,7 +261,6 @@ async fn bind(path: &Path, uid: u32) -> io::Result<(UnixListener, SocketGuard)> 
         },
     ))
 }
-// Clients use the neutral socket; the legacy listener preserves older publishers.
 const RUNTIME_DIR: &str = "enzui-activity";
 const LEGACY_RUNTIME_DIR: &str = "enzimos-activity";
 const USAGE: &str = "usage: enzimos-activityd [--socket PRIVATE_DIR/service.sock [--legacy-socket OTHER_PRIVATE_DIR/service.sock]]";

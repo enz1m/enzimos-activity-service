@@ -8,14 +8,11 @@ Clients may honor an `ENZUI_ACTIVITY_SOCKET` override for proxies and tests.
 A private 0700 directory and 0600 socket isolate users; the daemon also checks
 SO_PEERCRED UID.
 
-**Deprecated path.** `$XDG_RUNTIME_DIR/enzimos-activity/service.sock` is the
-pre-neutral location. The daemon serves it as a second listener with the same
-protocol, broker state and checks (its own 0700 directory, lock, 0600 socket,
-SO_PEERCRED UID); publishers and subscribers on either path see one job set.
-It is not a symlink, so stale-socket replacement and foreign-path refusal stay
-per directory. New clients must use the neutral path; the legacy listener will be
-removed once enzUI clients have migrated. JSON UTF-8 frames end with LF. Maximum request: 32768 bytes excluding
-LF. Unknown fields, versions and enum values are rejected. No D-Bus, HTTP, disk
+The deprecated `$XDG_RUNTIME_DIR/enzimos-activity/service.sock` has its own
+private directory, lock, socket and peer credential check. Both listeners share
+one job set. New clients use `$XDG_RUNTIME_DIR/enzui-activity/service.sock`.
+JSON UTF-8 frames end with LF. Maximum request size is 32768 bytes excluding LF.
+Unknown fields, versions and enum values are rejected. No D-Bus, HTTP, disk
 history, application launch, file access or arbitrary actions are exposed.
 
 ## Publisher
@@ -57,7 +54,6 @@ compositor-resolvable window identity; iced's in-process window Id alone is not
 such a token. Shell must verify that the resolved surface belongs to `peer_pid`.
 A broker does not authenticate this metadata. If no verified token is available,
 PID grouping is a coarse fallback and cannot distinguish two windows of one process.
-Do not claim window-perfect suppression until the joint identity bridge is tested.
 
 For multiple concurrent jobs, send `{ "op": "batch", "works": [WORK, ...] }`.
 A batch atomically upserts 1–16 distinct local keys; any invalid item or capacity
@@ -128,7 +124,7 @@ one job per sender and app: `app_id` is the desktop ID from
 `application://ID.desktop`, `job` is `launcher-progress`, `label` is the
 untranslated `Name=` of the installed desktop entry (else "In progress"),
 progress is `{done: round(progress*1000), total: 1000, unit: "steps"}`, and
-`peer_pid` is the sender's bus PID, so focus suppression works unchanged. No ETA
+`peer_pid` is the sender's bus PID for focus suppression. No ETA
 or outcome is invented: hiding progress or disconnecting removes the job.
 Updates are partial and coalesced at 500 ms; leases are renewed every 30 s while
 any bridged job is shown. At most 32 sender/app entries are tracked. `count` and

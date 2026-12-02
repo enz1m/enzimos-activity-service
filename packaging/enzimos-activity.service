@@ -8,7 +8,6 @@ StartLimitBurst=3
 [Service]
 Type=simple
 WorkingDirectory=/
-# The legacy listener preserves publishers that have not migrated socket paths.
 ExecStart=/usr/bin/enzimos-activityd --socket %t/enzui-activity/service.sock --legacy-socket %t/enzimos-activity/service.sock
 RuntimeDirectory=enzui-activity enzimos-activity
 RuntimeDirectoryMode=0700

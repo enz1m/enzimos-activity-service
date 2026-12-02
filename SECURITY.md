@@ -20,7 +20,5 @@ regular file serializes cooperating daemon starts and crash-stale socket replace
 foreign non-socket paths are refused. Do not place runtime directories inside
 untrusted shared directories. Runtime sockets are not persistent secrets/history.
 
-Flatpak apps are not yet supported automatically: do not grant blanket runtime
-socket access. Framework/OS must define and test a narrow proxy or explicit app
-permission before claiming sandbox support. App failure or missing service must
-never block, cancel or fail the underlying copy/download operation.
+Flatpak apps need a scoped proxy or an explicit app permission. Progress-reporting
+failures must never interrupt the underlying operation.
