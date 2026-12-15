@@ -7,7 +7,7 @@ with socket.socket(socket.AF_UNIX) as s:
     def send(value):
         s.sendall(json.dumps(value).encode()+b'\n'); reply=json.loads(replies.readline())
         if reply['op']=='error':raise RuntimeError(reply['code'])
-    send(dict(op='publish',version=1,app_id='io.github.enzui.Files'))
+    send(dict(op='publish',version=1,app_id='dev.enzim.Files'))
     for i in range(11):
         send(dict(op='upsert',work=dict(job='demo-copy',label='Copying files',detail='Demo transfer',state='running',progress=dict(done=i,total=10,unit='items'),eta_ms=(10-i)*1000,window_token=None)))
         time.sleep(1)

@@ -20,7 +20,7 @@ history, application launch, file access or arbitrary actions are exposed.
 One connection per app instance, opened by the UI process (not its transfer worker).
 
 ```json
-{"op":"publish","version":1,"app_id":"io.github.enzui.Files"}
+{"op":"publish","version":1,"app_id":"dev.enzim.Files"}
 ```
 
 Server returns `{"op":"ready","version":1,"lease_ms":90000,"heartbeat_ms":30000,"rate_per_second":4,"burst":8}`.
@@ -99,7 +99,7 @@ error text, arbitrary payload echo or logs containing job content.
 The initial response and subsequent pushed states are complete snapshots:
 
 ```json
-{"op":"snapshot","version":1,"generation":"INSTANCE","revision":1,"jobs":[{"id":"1:copy-1","app_id":"io.github.enzui.Files","peer_pid":1234,"work":{"job":"copy-1","label":"Copying files","detail":"42 items","state":"running","progress":{"done":1048576,"total":8388608,"unit":"bytes"},"eta_ms":15000,"window_token":null},"outcome":null,"age_ms":200}]}
+{"op":"snapshot","version":1,"generation":"INSTANCE","revision":1,"jobs":[{"id":"1:copy-1","app_id":"dev.enzim.Files","peer_pid":1234,"work":{"job":"copy-1","label":"Copying files","detail":"42 items","state":"running","progress":{"done":1048576,"total":8388608,"unit":"bytes"},"eta_ms":15000,"window_token":null},"outcome":null,"age_ms":200}]}
 ```
 
 Subscriber sends no further commands. Store the latest state; intermediate snapshots

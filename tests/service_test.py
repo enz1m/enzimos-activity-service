@@ -6,7 +6,7 @@ from pathlib import Path
 BIN = Path(os.environ.get('ENZIMOS_ACTIVITYD', Path(__file__).resolve().parents[1] / 'target/release/enzimos-activityd'))
 
 class Client:
-    def __init__(self, path, role='publish', app_id='io.github.enzui.Files'):
+    def __init__(self, path, role='publish', app_id='dev.enzim.Files'):
         self.socket = socket.socket(socket.AF_UNIX)
         self.socket.settimeout(6)
         self.socket.connect(str(path))

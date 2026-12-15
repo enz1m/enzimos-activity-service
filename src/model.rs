@@ -298,7 +298,7 @@ mod tests {
     fn owner(id: u64) -> Owner {
         Owner {
             id,
-            app_id: "io.github.enzui.Files".into(),
+            app_id: "dev.enzim.Files".into(),
             pid: Some(123),
         }
     }
