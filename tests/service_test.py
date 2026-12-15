@@ -60,7 +60,7 @@ class ServiceTests(unittest.TestCase):
             if value and len(value['jobs'])==count and predicate(value): return value
         self.fail('matching snapshot missing')
     def test_publish_isolation_coalescing_and_disconnect(self):
-        sub=self.client('subscribe'); a=self.client(); b=self.client(app_id='org.enzui.Store')
+        sub=self.client('subscribe'); a=self.client(); b=self.client(app_id='dev.enzim.Store')
         self.assertEqual(sub.initial['jobs'], [])
         self.assertEqual(a.upsert()['op'],'ack'); first=self.snapshot(sub,1)
         self.assertEqual(first['jobs'][0]['peer_pid'], os.getpid())
@@ -79,7 +79,7 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(select.select([sub.socket], [], [], .1)[0], [])
         a.close(); self.clients.remove(a)
         remaining=self.snapshot(sub,1)
-        self.assertEqual(remaining['jobs'][0]['app_id'],'org.enzui.Store')
+        self.assertEqual(remaining['jobs'][0]['app_id'],'dev.enzim.Store')
         self.assertGreater(remaining['revision'],both['revision'])
         self.assertEqual(b.upsert(progress=None, eta_ms=None, state='paused')['op'], 'ack')
         self.snapshot(sub, 1, lambda x:x['jobs'][0]['work']['state']=='paused')
@@ -143,7 +143,7 @@ class ServiceTests(unittest.TestCase):
         held[0].close();self.clients.remove(held[0]);time.sleep(.05)
         self.assertEqual(len(self.client('subscribe').initial['jobs']),2)
     def test_slow_subscriber_is_disconnected_without_blocking_publishers(self):
-        sub=self.client('subscribe'); publishers=[self.client(app_id=f'org.enzui.App{i}') for i in range(4)]
+        sub=self.client('subscribe'); publishers=[self.client(app_id=f'dev.enzim.App{i}') for i in range(4)]
         # A full snapshot fills the stalled subscriber while publishers still receive ACKs.
         for p in publishers:
             works=[dict(job=f'job{i}',label='Copying files',detail='x'*160,state='running',progress=None,eta_ms=None,window_token=None) for i in range(16)]
