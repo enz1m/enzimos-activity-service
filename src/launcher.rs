@@ -79,6 +79,10 @@ impl State {
             }),
             eta_ms: None,
             window_token: None,
+            // A dock progress signal offers no way to stop or repeat the work.
+            cancellable: false,
+            retryable: false,
+            symbol: None,
         })
     }
 }

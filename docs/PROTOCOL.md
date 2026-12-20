@@ -43,6 +43,15 @@ the foreground, for example a timer. Changing it does not change ownership or
 allow activation. Explicit `always` requires the matching broker and shell;
 legacy v1 publishers continue to use the default without sending this field.
 
+Three more optional fields are omitted when unset, so older brokers and
+subscribers never see them. `cancellable: true` offers subscribers a Cancel
+request while the work runs; set it only when the producer really stops on it.
+`retryable: true` offers a retry request after the work finishes as failed;
+such a failure stays listed for 10 minutes (instead of 4 seconds) while the
+publisher stays connected. `symbol` names a symbolic icon from the desktop's
+icon set, such as `download`, with 1–64 ASCII alphanumeric / `._-` bytes; it is
+a name, never a path, and subscribers draw a generic glyph for unknown names.
+
 Job keys: 1–64 ASCII alphanumeric / `._-`; app_id: <=128 ASCII, dotted nonempty
 segments. Label: 1–96 UTF-8 bytes, detail <=160. Window tokens use 1–128 ASCII
 alphanumeric / `._:-` bytes when present. Text controls, bidi marks, overrides
@@ -86,6 +95,20 @@ the connection. Framework should coalesce locally to <=1 batch/s, with bounded
 queues and immediate meaningful start/pause/finish events subject to the budget.
 
 Errors: `{"op":"error","code":"invalid_hello|invalid_command|invalid_work|unknown_job|finished_job|job_limit|invalid_batch|rate_limit"}`.
+
+A publisher that offers `cancellable` or `retryable` also accepts unsolicited
+frames between replies, for its own job keys:
+
+```json
+{"op":"cancel","job":"copy-1"}
+{"op":"retry","job":"copy-1"}
+```
+
+They ask; they change nothing. The producer stops or repeats its work and reports
+the real result through `finish` as usual: a cancel can still end as succeeded or
+failed if the work settled first. A retry starts the next attempt as a new job;
+the publisher removes the failed one. Publishers that never set these fields never
+receive such frames.
 Semantic job errors leave the connection open. Invalid command, rate overflow,
 oversized/incomplete frame, bad handshake or write timeout close it. No unbounded
 error text, arbitrary payload echo or logs containing job content.
@@ -102,7 +125,29 @@ The initial response and subsequent pushed states are complete snapshots:
 {"op":"snapshot","version":1,"generation":"INSTANCE","revision":1,"jobs":[{"id":"1:copy-1","app_id":"dev.enzim.Files","peer_pid":1234,"work":{"job":"copy-1","label":"Copying files","detail":"42 items","state":"running","progress":{"done":1048576,"total":8388608,"unit":"bytes"},"eta_ms":15000,"window_token":null},"outcome":null,"age_ms":200}]}
 ```
 
-Subscriber sends no further commands. Store the latest state; intermediate snapshots
+Only a subscriber on the control socket may then ask the publisher of a job to stop
+it or to try it again. The control socket, `$XDG_RUNTIME_DIR/enzimos-activity-control/service.sock`
+by default, sits in its own private directory that is never mounted into a sandbox: it is for the
+desktop shell. It accepts subscribers only. Subscribers on the app sockets receive the same
+snapshots but get `not_authorized` for every request.
+
+```json
+{"op":"cancel","id":"1:copy-1"}
+{"op":"retry","id":"1:copy-1"}
+```
+
+The broker checks the job against its publisher's offer and passes the request to
+that publisher only, then replies
+`{"op":"ack","request":"cancel","id":"1:copy-1"}`, or
+`{"op":"error","code":"not_authorized|unknown_job|finished_job|not_cancellable|not_failed|not_retryable|busy|rate_limit","request":"cancel","id":"1:copy-1"}`.
+An acknowledgement means the request was delivered, not that the work stopped:
+keep showing the job until a snapshot carries its outcome. Requests share a budget
+of 4 per second with burst 8 per subscriber; a malformed frame closes the subscription.
+A request reaches only the connection that owns the job, never another publisher that
+uses the same app ID or job key. Requests stay cooperative: they reach only jobs that
+opted in and never signal processes or stop services.
+
+Otherwise subscribers send nothing. Store the latest state; intermediate snapshots
 may be coalesced. IDs/revisions are valid only within generation; restart produces
 a new generation and an empty state. Reconnect with capped exponential backoff and
 re-publish only genuinely running work. No disk resurrection or false completion.

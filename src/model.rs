@@ -8,6 +8,8 @@ pub(crate) const MAX_JOBS: usize = 64;
 pub(crate) const MAX_OWNER_JOBS: usize = 16;
 pub(crate) const LEASE: Duration = Duration::from_secs(90);
 pub(crate) const FINISHED: Duration = Duration::from_secs(4);
+/// How long a failure whose publisher offers a retry stays listed.
+pub(crate) const RETRY_HOLD: Duration = Duration::from_secs(600);
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -43,6 +45,13 @@ pub(crate) enum Visibility {
     WhenUnfocused,
     Always,
 }
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "Serde skip_serializing_if requires a borrowed field predicate."
+)]
+fn is_false(value: &bool) -> bool {
+    !*value
+}
 impl Visibility {
     #[allow(
         clippy::trivially_copy_pass_by_ref,
@@ -65,6 +74,29 @@ pub(crate) struct Work {
     pub(crate) progress: Option<Progress>,
     pub(crate) eta_ms: Option<u64>,
     pub(crate) window_token: Option<String>,
+    /// The publisher stops this work when a subscriber asks it to.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub(crate) cancellable: bool,
+    /// The publisher runs this work again when a subscriber asks after a failure.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub(crate) retryable: bool,
+    /// A symbolic icon name from the desktop's icon set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) symbol: Option<String>,
+}
+/// What a subscriber may ask of a publisher.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Request {
+    Cancel,
+    Retry,
+}
+impl Request {
+    pub(crate) fn op(self) -> &'static str {
+        match self {
+            Self::Cancel => "cancel",
+            Self::Retry => "retry",
+        }
+    }
 }
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
@@ -140,6 +172,7 @@ impl Work {
                     && s.bytes()
                         .all(|byte| byte.is_ascii_alphanumeric() || b"._:-".contains(&byte))
             })
+            && self.symbol.as_ref().is_none_or(|s| identifier(s, 64))
             && self.eta_ms.is_none_or(|v| v <= 604_800_000)
             && (self.state != Running::Paused || self.eta_ms.is_none())
             && self
@@ -223,10 +256,16 @@ impl Model {
                 if record.outcome.is_some() {
                     return Err("finished_job");
                 }
+                // An offered retry keeps a failure listed; the lease still ends it with the publisher.
+                record.deadline = now
+                    + if outcome == Outcome::Failed && record.work.retryable {
+                        RETRY_HOLD
+                    } else {
+                        FINISHED
+                    };
                 record.outcome = Some(outcome);
                 record.work.eta_ms = None;
                 record.changed = now;
-                record.deadline = now + FINISHED;
                 true
             }
             Command::Remove { job } => self.records.remove(&(owner.id, job)).is_some(),
@@ -245,6 +284,27 @@ impl Model {
             .filter(|r| r.owner.id == owner && r.outcome.is_none())
         {
             record.deadline = now + LEASE;
+        }
+    }
+    /// Checks a subscriber's request against the job's state and its publisher's
+    /// offer, and names the owning connection and the publisher's own job key.
+    pub(crate) fn request(
+        &self,
+        id: &str,
+        request: Request,
+    ) -> Result<(u64, String), &'static str> {
+        let (owner, job) = id.split_once(':').ok_or("unknown_job")?;
+        let owner: u64 = owner.parse().map_err(|_| "unknown_job")?;
+        let record = self
+            .records
+            .get(&(owner, job.to_owned()))
+            .ok_or("unknown_job")?;
+        match request {
+            Request::Cancel if record.outcome.is_some() => Err("finished_job"),
+            Request::Cancel if !record.work.cancellable => Err("not_cancellable"),
+            Request::Retry if record.outcome != Some(Outcome::Failed) => Err("not_failed"),
+            Request::Retry if !record.work.retryable => Err("not_retryable"),
+            _ => Ok((owner, job.to_owned())),
         }
     }
     pub(crate) fn disconnect(&mut self, owner: u64) -> bool {
@@ -316,6 +376,9 @@ mod tests {
             }),
             eta_ms: Some(1000),
             window_token: Some("window-1".into()),
+            cancellable: false,
+            retryable: false,
+            symbol: None,
         }
     }
     #[test]
@@ -404,5 +467,62 @@ mod tests {
         assert!(m.snapshot(now).jobs.len() == MAX_JOBS);
         assert!(!app_id("/tmp/icon.png"));
         assert!(!text("foo\u{202e}bar", 96, false));
+    }
+    #[test]
+    fn requests_follow_the_publishers_offer_and_the_job_state() {
+        let now = Instant::now();
+        let mut m = Model::new("test".into());
+        let mut copy = work("copy");
+        copy.cancellable = true;
+        copy.symbol = Some("copy".into());
+        let mut fetch = work("fetch");
+        fetch.retryable = true;
+        let plain = work("plain");
+        for w in [copy, fetch, plain] {
+            m.apply(&owner(7), Command::Upsert { work: w }, now)
+                .unwrap();
+        }
+        assert_eq!(m.request("7:copy", Request::Cancel), Ok((7, "copy".into())));
+        assert_eq!(
+            m.request("7:plain", Request::Cancel),
+            Err("not_cancellable")
+        );
+        assert_eq!(m.request("7:fetch", Request::Retry), Err("not_failed"));
+        assert_eq!(m.request("8:copy", Request::Cancel), Err("unknown_job"));
+        assert_eq!(m.request("copy", Request::Cancel), Err("unknown_job"));
+        m.apply(
+            &owner(7),
+            Command::Finish {
+                job: "fetch".into(),
+                outcome: Outcome::Failed,
+            },
+            now,
+        )
+        .unwrap();
+        m.apply(
+            &owner(7),
+            Command::Finish {
+                job: "plain".into(),
+                outcome: Outcome::Failed,
+            },
+            now,
+        )
+        .unwrap();
+        assert_eq!(
+            m.request("7:fetch", Request::Retry),
+            Ok((7, "fetch".into()))
+        );
+        assert_eq!(m.request("7:plain", Request::Retry), Err("not_retryable"));
+        // A plain failure goes after the linger; an offered retry stays.
+        assert!(m.expire(now + FINISHED + Duration::from_millis(1)));
+        assert_eq!(m.request("7:plain", Request::Retry), Err("unknown_job"));
+        assert!(m.request("7:fetch", Request::Retry).is_ok());
+        assert!(m.expire(now + RETRY_HOLD + Duration::from_millis(1)));
+        let mut bad = work("bad");
+        bad.symbol = Some("../icon".into());
+        assert_eq!(
+            m.apply(&owner(7), Command::Upsert { work: bad }, now),
+            Err("invalid_work")
+        );
     }
 }

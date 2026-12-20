@@ -8,8 +8,8 @@ StartLimitBurst=3
 [Service]
 Type=simple
 WorkingDirectory=/
-ExecStart=/usr/bin/enzimos-activityd --socket %t/enzui-activity/service.sock --legacy-socket %t/enzimos-activity/service.sock
-RuntimeDirectory=enzui-activity enzimos-activity
+ExecStart=/usr/bin/enzimos-activityd --socket %t/enzui-activity/service.sock --legacy-socket %t/enzimos-activity/service.sock --control-socket %t/enzimos-activity-control/service.sock
+RuntimeDirectory=enzui-activity enzimos-activity enzimos-activity-control
 RuntimeDirectoryMode=0700
 UMask=0077
 Restart=on-failure
