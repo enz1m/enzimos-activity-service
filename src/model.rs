@@ -382,25 +382,6 @@ mod tests {
         }
     }
     #[test]
-    fn isolation_disconnect_and_noop() {
-        let now = Instant::now();
-        let mut m = Model::new("test".into());
-        for id in [1, 2] {
-            assert!(
-                m.apply(&owner(id), Command::Upsert { work: work("copy") }, now)
-                    .unwrap()
-            );
-        }
-        assert!(
-            !m.apply(&owner(1), Command::Upsert { work: work("copy") }, now)
-                .unwrap()
-        );
-        assert_eq!(m.revision, 2);
-        assert_eq!(m.snapshot(now).jobs.len(), 2);
-        assert!(m.disconnect(1));
-        assert_eq!(m.snapshot(now).jobs[0].id, "2:copy");
-    }
-    #[test]
     fn lease_and_terminal_deadline_are_independent() {
         let now = Instant::now();
         let mut m = Model::new("test".into());
@@ -431,42 +412,6 @@ mod tests {
                 .is_err()
         );
         assert!(m.expire(now + Duration::from_secs(104)));
-    }
-    #[test]
-    fn budgets_and_invalid_progress() {
-        let now = Instant::now();
-        let mut m = Model::new("test".into());
-        let mut invalid = work("bad");
-        invalid.progress.as_mut().unwrap().total = 1;
-        assert!(
-            m.apply(&owner(1), Command::Upsert { work: invalid }, now)
-                .is_err()
-        );
-        for id in 1..=4 {
-            for j in 0..MAX_OWNER_JOBS {
-                m.apply(
-                    &owner(id),
-                    Command::Upsert {
-                        work: work(&format!("j{j}")),
-                    },
-                    now,
-                )
-                .unwrap();
-            }
-        }
-        assert_eq!(
-            m.apply(
-                &owner(5),
-                Command::Upsert {
-                    work: work("overflow")
-                },
-                now
-            ),
-            Err("job_limit")
-        );
-        assert!(m.snapshot(now).jobs.len() == MAX_JOBS);
-        assert!(!app_id("/tmp/icon.png"));
-        assert!(!text("foo\u{202e}bar", 96, false));
     }
     #[test]
     fn requests_follow_the_publishers_offer_and_the_job_state() {

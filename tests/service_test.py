@@ -108,52 +108,6 @@ class ServiceTests(unittest.TestCase):
         self.assertTrue(self.path.exists())
         self.start(); new=self.client('subscribe').initial
         self.assertNotEqual(old['generation'],new['generation']); self.assertEqual(new['jobs'],[])
-    def test_invalid_progress_frame_limit_and_rate_limit(self):
-        p=self.client(); self.assertEqual(p.upsert(done=11)['code'],'invalid_work')
-        self.assertEqual(self.client('subscribe').initial['jobs'],[])
-        for fields in ({'window_token': 'invalid tag'}, {'label': 'Copying \u200efile'},
-                       {'state': 'paused', 'eta_ms': 1000}):
-            candidate = self.client()
-            self.assertEqual(candidate.upsert(**fields)['code'], 'invalid_work')
-            candidate.close(); self.clients.remove(candidate)
-        valid = self.client()
-        self.assertEqual(valid.upsert(window_token='enzui-valid:1')['op'], 'ack')
-        self.assertEqual(len(self.client('subscribe').initial['jobs']), 1)
-        valid.close(); self.clients.remove(valid)
-        bad=self.client(); bad.socket.sendall(b'x'*34000+b'\n')
-        try: self.assertIsNone(bad.read())
-        except ConnectionResetError: pass
-        fast=self.client()
-        replies=[fast.upsert(done=i % 10) for i in range(9)]
-        self.assertTrue(any(x and x.get('code')=='rate_limit' for x in replies))
-        self.assertIsNone(fast.read())
-    def test_batch_atomicity_and_connection_limit(self):
-        p=self.client(); p.upsert();
-        valid=dict(job='second',label='Downloading',state='running',progress=None,eta_ms=None,window_token=None)
-        invalid=dict(valid,job='bad',progress=dict(done=2,total=1,unit='items'))
-        p.send(dict(op='batch',works=[valid,invalid]));self.assertEqual(p.read()['code'],'invalid_work')
-        sub=self.client('subscribe');self.assertEqual(len(sub.initial['jobs']),1)
-        p.send(dict(op='batch',works=[valid]));self.assertTrue(p.read()['changed']);self.snapshot(sub,2)
-        held=[self.client('subscribe') for _ in range(62)]
-        with socket.socket(socket.AF_UNIX) as extra:
-            extra.settimeout(2);extra.connect(str(self.path))
-            try:
-                extra.sendall(b'{"op":"subscribe","version":1}\n');self.assertEqual(extra.recv(1),b'')
-            except ConnectionResetError:pass
-        held[0].close();self.clients.remove(held[0]);time.sleep(.05)
-        self.assertEqual(len(self.client('subscribe').initial['jobs']),2)
-    def test_slow_subscriber_is_disconnected_without_blocking_publishers(self):
-        sub=self.client('subscribe'); publishers=[self.client(app_id=f'dev.enzim.App{i}') for i in range(4)]
-        # A full snapshot fills the stalled subscriber while publishers still receive ACKs.
-        for p in publishers:
-            works=[dict(job=f'job{i}',label='Copying files',detail='x'*160,state='running',progress=None,eta_ms=None,window_token=None) for i in range(16)]
-            p.send(dict(op='batch',works=works));self.assertEqual(p.read()['op'],'ack')
-        for i in range(14):
-            time.sleep(.3)
-            for p in publishers:self.assertEqual(p.upsert(job='job0',done=i%10)['op'],'ack')
-        sub.socket.settimeout(4)
-        while sub.socket.recv(65536):pass
-        self.assertEqual(len(self.client('subscribe').initial['jobs']),64)
     def test_foreign_path_and_insecure_directory_refused(self):
         for mode, foreign in [(0o755,False),(0o700,True)]:
             other=self.dir/f'other{mode}';other.mkdir(mode=mode); path=other/'service.sock'

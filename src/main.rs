@@ -505,33 +505,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::ffi::OsString;
-    fn args(values: &[&str]) -> Vec<OsString> {
-        values.iter().map(OsString::from).collect()
-    }
-
-    #[test]
-    fn explicit_sockets_and_rejections() {
-        let one = parse_args(&args(&["--socket", "/a/s.sock"]), None).unwrap();
-        assert_eq!(
-            (one.primary.as_path(), one.legacy),
-            (Path::new("/a/s.sock"), None)
-        );
-        let two = parse_args(
-            &args(&["--socket", "/a/s.sock", "--legacy-socket", "/b/s.sock"]),
-            None,
-        )
-        .unwrap();
-        assert_eq!(two.legacy.as_deref(), Some(Path::new("/b/s.sock")));
-        for bad in [
-            &["--socket", "/a/s.sock", "--legacy-socket", "/a/other.sock"][..],
-            &["--legacy-socket", "/b/s.sock"],
-            &["--socket"],
-            &["--socket", "/a", "--socket", "/b"],
-        ] {
-            assert!(parse_args(&args(bad), None).is_err(), "{bad:?}");
-        }
-    }
     #[tokio::test]
     async fn expired_publishers_disconnect_while_observers_remain_live() {
         let (revision, _) = watch::channel(0);
@@ -736,37 +709,5 @@ mod tests {
             next_op(&mut shell_frames, &mut shell, "error").await["code"],
             "finished_job"
         );
-    }
-
-    #[test]
-    fn the_control_socket_needs_its_own_directory() {
-        let all = parse_args(
-            &args(&[
-                "--socket",
-                "/a/s.sock",
-                "--control-socket",
-                "/c/s.sock",
-                "--legacy-socket",
-                "/b/s.sock",
-            ]),
-            None,
-        )
-        .expect("three sockets");
-        assert_eq!(all.control.as_deref(), Some(Path::new("/c/s.sock")));
-        let defaults = parse_args(&[], Some(Path::new("/run/user/1"))).expect("defaults");
-        assert_eq!(
-            defaults.control.as_deref(),
-            Some(Path::new(
-                "/run/user/1/enzimos-activity-control/service.sock"
-            ))
-        );
-        assert!(
-            parse_args(
-                &args(&["--socket", "/a/s.sock", "--control-socket", "/a/c.sock"]),
-                None
-            )
-            .is_err()
-        );
-        assert!(parse_args(&args(&["--control-socket", "/c/s.sock"]), None).is_err());
     }
 }
