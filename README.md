@@ -68,6 +68,10 @@ The socket and D-Bus checks use private temporary directories and an isolated bu
 They do not install or enable host services. `dbus-daemon` is needed for the D-Bus
 integration test. Python 3 is needed for the socket integration checks and examples.
 
+## Community
+
+Questions, ideas or something to show? Join the [enzimOS forum](https://forum.enzim.dev).
+
 ## License
 
 MIT; see [LICENSE](LICENSE).
